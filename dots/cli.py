@@ -28,6 +28,8 @@ console = Console()
 DEFAULT_PROFILE = "arch-wsl2"
 # Mirrors worktrees.REMOVABLE; kept here so cyclopts can validate and list choices.
 RemovableCategory = Literal["prunable", "merged", "closed", "stale"]
+# Mirrors worktrees.DirtyMode, for the same reason.
+DirtyChoice = Literal["keep", "salvage", "prompt"]
 
 
 def _find_repo_root() -> Path:
@@ -246,6 +248,7 @@ def worktrees(
         list[RemovableCategory] | None,
         cyclopts.Parameter(name="--remove", consume_multiple=True, negative=()),
     ] = None,
+    dirty: DirtyChoice = "keep",
     yes: Annotated[bool, cyclopts.Parameter(name=["--yes", "-y"])] = False,
 ) -> None:
     """Classify every git worktree under ROOT and optionally remove the dead ones.
@@ -254,17 +257,27 @@ def worktrees(
     into: prunable, merged (in the base branch, or PR merged with nothing local
     beyond it), closed, stale (no PR, idle STALE_DAYS), and keep categories
     (dirty, unanchored, merged+local, open, unknown, in-use, locked, active).
-    Ignored files other than build and cache output count as dirty.
+    Ignored files other than build and cache output count as dirty. A dirty
+    worktree's reason says what its commits alone would make it.
 
     --remove takes categories from prunable/merged/closed/stale, e.g.
     `--remove merged prunable`. Branches of merged and closed worktrees are
     deleted too; stale branches are kept since their commits may exist nowhere else.
+
+    --dirty decides what happens to a dirty worktree whose commits fall in a
+    --remove category. keep (default) leaves it. salvage commits its changes,
+    untracked files and kept ignored files on top of HEAD as
+    refs/salvage/<dir>-<timestamp> in the main repo, then removes it. prompt
+    shows its status and asks whether to salvage, discard, or keep each one.
+    List salvaged work with `git for-each-ref refs/salvage`; restore one with
+    `git worktree add --detach <path> <ref> && git -C <path> reset --soft HEAD^`.
     """
-    from .worktrees import Category, print_report, scan, to_json
+    from .worktrees import Category, DirtyMode, print_report, removal_candidates, scan, to_json
     from .worktrees import remove as remove_worktrees
 
     root = (root or Path.cwd()).expanduser().resolve()
     targets = {Category(c) for c in remove or []}
+    dirty_mode = DirtyMode(dirty)
     with console.status("Scanning worktrees..."):
         wts = scan(root, fetch=fetch, stale_days=stale_days)
     if as_json:
@@ -274,15 +287,21 @@ def worktrees(
     if not targets:
         return
 
-    n = sum(1 for w in wts if w.category in targets)
-    if not n:
+    candidates = removal_candidates(wts, targets, dirty_mode)
+    if not candidates:
         return
-    if (
-        not yes
-        and input(f"Remove {n} worktree(s) in {', '.join(sorted(targets))}? [y/N] ").lower() != "y"
-    ):
+    note = ""
+    if n_dirty := sum(1 for w in candidates if w.category == Category.DIRTY):
+        how = (
+            "changes saved under refs/salvage/ first"
+            if dirty_mode == DirtyMode.SALVAGE
+            else "asked one at a time"
+        )
+        note = f" ({n_dirty} dirty: {how})"
+    question = f"Remove {len(candidates)} worktree(s) in {', '.join(sorted(targets))}{note}? [y/N] "
+    if not yes and input(question).lower() != "y":
         return
-    remove_worktrees(wts, targets)
+    remove_worktrees(wts, targets, dirty_mode)
 
 
 @install.command(name="all")

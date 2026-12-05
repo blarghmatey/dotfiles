@@ -14,6 +14,7 @@ import fnmatch
 import json
 import os
 import subprocess
+import tempfile
 import time
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
@@ -82,7 +83,7 @@ class Category(StrEnum):
     MERGED = "merged"  # all local commits are in the base branch or a merged PR
     CLOSED = "closed"  # PR closed unmerged; all local commits are in the PR head
     STALE = "stale"  # branch with no PR, clean, no activity for --stale-days
-    DIRTY = "dirty"  # uncommitted, untracked, or non-regenerable ignored files
+    DIRTY = "dirty"  # uncommitted, untracked, or non-regenerable ignored files; see `underlying`
     UNANCHORED = "unanchored"  # detached HEAD with commits no ref holds
     MERGED_PLUS = "merged+local"  # PR merged or closed, but HEAD has commits beyond it
     OPEN = "open"  # open PR
@@ -95,6 +96,15 @@ class Category(StrEnum):
 REMOVABLE = {Category.PRUNABLE, Category.MERGED, Category.CLOSED, Category.STALE}
 # Branches in these categories are recoverable from the base branch or GitHub.
 DELETE_BRANCH = {Category.MERGED, Category.CLOSED}
+SALVAGE_REF_PREFIX = "refs/salvage"
+
+
+class DirtyMode(StrEnum):
+    """What `remove` does with a dirty worktree whose commits are otherwise removable."""
+
+    KEEP = "keep"
+    SALVAGE = "salvage"  # commit its changes under refs/salvage/, then remove it
+    PROMPT = "prompt"  # ask per worktree: salvage, discard, or keep
 
 
 @dataclass
@@ -110,20 +120,29 @@ class Worktree:
     pr: int | None = None
     pr_url: str | None = None
     unpushed: int | None = None
+    # For a DIRTY worktree, the category its commits alone would give it.
+    underlying: Category | None = None
+
+    @property
+    def verdict(self) -> Category | None:
+        """The category removal acts on: what's left once local changes are set aside."""
+        return self.underlying if self.category == Category.DIRTY else self.category
 
 
-def _git(cwd: Path | str, *args: str) -> subprocess.CompletedProcess[str]:
+def _git(
+    cwd: Path | str, *args: str, env: dict[str, str] | None = None
+) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
-        ["git", "-C", str(cwd), *args], capture_output=True, text=True, check=False
+        ["git", "-C", str(cwd), *args], capture_output=True, text=True, check=False, env=env
     )
 
 
-def _out(cwd: Path | str, *args: str) -> str:
-    r = _git(cwd, *args)
+def _out(cwd: Path | str, *args: str, env: dict[str, str] | None = None, strip: bool = True) -> str:
+    r = _git(cwd, *args, env=env)
     if r.returncode:
         msg = f"git {' '.join(args)} in {cwd} failed: {r.stderr.strip()}"
         raise RuntimeError(msg)
-    return r.stdout.strip()
+    return r.stdout.strip() if strip else r.stdout
 
 
 def find_main_checkouts(root: Path) -> list[Path]:
@@ -254,6 +273,21 @@ def _anchored(repo: str, commit: str) -> bool:
     return bool(_out(repo, "for-each-ref", "--contains", commit, "--count=1"))
 
 
+def _changed_paths(wt_path: Path) -> list[str]:
+    """Modified, deleted, staged and untracked files, one entry per file."""
+    entries = iter(
+        _out(wt_path, "status", "--porcelain=v1", "-z", "-uall", strip=False).split("\0")
+    )
+    paths = []
+    for entry in entries:
+        if not entry:
+            continue
+        paths.append(entry[3:])
+        if "R" in entry[:2] or "C" in entry[:2]:
+            next(entries)  # -z puts a rename or copy's source in the next field
+    return paths
+
+
 def _kept_ignored(wt_path: Path, repo: Path) -> list[str]:
     """Ignored paths in the worktree that would be lost by removing it.
 
@@ -307,11 +341,15 @@ def _classify(
         wt.category, wt.reason = Category.ACTIVE, "no commits yet (unborn branch)"
         return
 
-    wt.age_days = round(
-        (time.time() - max(int(_out(path, "log", "-1", "--format=%ct")), int(path.stat().st_mtime)))
-        / ONE_DAY_SECONDS,
-        1,
+    changed = _changed_paths(path)
+    kept = _kept_ignored(path, Path(wt.repo_path))
+    # Edits deep in a subdirectory don't touch the worktree root's mtime, so a
+    # worktree with recent uncommitted work would otherwise look idle.
+    touched = [(path / p).lstat().st_mtime for p in [*changed, *kept] if (path / p).exists()]
+    last_activity = max(
+        int(_out(path, "log", "-1", "--format=%ct")), path.stat().st_mtime, *touched
     )
+    wt.age_days = age_days = round((time.time() - last_activity) / ONE_DAY_SECONDS, 1)
     if pr:
         wt.pr, wt.pr_url = pr["number"], pr["url"]
     if (
@@ -323,23 +361,50 @@ def _classify(
     if any(c == path or path in c.parents for c in cwds):
         wt.category, wt.reason = Category.IN_USE, "a process has its cwd here"
         return
-    status = _out(path, "status", "--porcelain")
-    if status:
-        n = len(status.splitlines())
-        wt.category, wt.reason = Category.DIRTY, f"{n} uncommitted/untracked path(s)"
-        return
-    if kept := _kept_ignored(path, Path(wt.repo_path)):
-        listed = ", ".join(kept[:MAX_LISTED_PATHS]) + (
-            ", ..." if len(kept) > MAX_LISTED_PATHS else ""
+
+    _classify_history(
+        wt,
+        path,
+        age_days=age_days,
+        base=base,
+        pr=pr,
+        pr_lookup_ok=pr_lookup_ok,
+        stale_days=stale_days,
+        fetch=fetch,
+    )
+    dirt = []
+    if changed:
+        dirt.append(f"{len(changed)} uncommitted/untracked file(s)")
+    if kept:
+        dirt.append(
+            "ignored files: "
+            + ", ".join(kept[:MAX_LISTED_PATHS])
+            + (", ..." if len(kept) > MAX_LISTED_PATHS else "")
         )
-        wt.category, wt.reason = Category.DIRTY, f"ignored files: {listed}"
-        return
+    if dirt:
+        wt.underlying = wt.category
+        wt.category = Category.DIRTY
+        wt.reason = f"{'; '.join(dirt)}; otherwise {wt.underlying} ({wt.reason})"
+
+
+def _classify_history(
+    wt: Worktree,
+    path: Path,
+    *,
+    age_days: float,
+    base: str | None,
+    pr: dict | None,
+    pr_lookup_ok: bool,
+    stale_days: int,
+    fetch: bool,
+) -> None:
+    """Classify by commits and PR state alone, as if the worktree had no local changes."""
     if pr and pr["state"] == "OPEN":
         wt.category, wt.reason = Category.OPEN, "open PR"
         return
     if base:
         if _git(path, "merge-base", "--is-ancestor", "HEAD", base).returncode == 0:
-            if not pr and wt.age_days < stale_days:
+            if not pr and age_days < stale_days:
                 # Branched off base with nothing committed yet: likely work about to start.
                 wt.category, wt.reason = Category.ACTIVE, "no commits yet"
                 return
@@ -351,7 +416,7 @@ def _classify(
     if not wt.branch:
         if _anchored(wt.repo_path, wt.head):
             wt.category, wt.reason = Category.STALE, "detached HEAD on an existing ref"
-            if wt.age_days < stale_days:
+            if age_days < stale_days:
                 wt.category, wt.reason = Category.ACTIVE, "recent, detached HEAD"
         else:
             wt.category, wt.reason = Category.UNANCHORED, "detached HEAD with commits on no ref"
@@ -376,7 +441,7 @@ def _classify(
                 f"{beyond} commit(s) not in PR #{pr['number']} ({state}) or base",
             )
         return
-    if wt.age_days >= stale_days:
+    if age_days >= stale_days:
         pushed = (
             "nothing unpushed"
             if wt.unpushed == 0
@@ -386,7 +451,7 @@ def _classify(
                 else f"{wt.unpushed} unpushed commit(s)"
             )
         )
-        wt.category, wt.reason = Category.STALE, f"no PR, idle {wt.age_days:.0f}d, {pushed}"
+        wt.category, wt.reason = Category.STALE, f"no PR, idle {age_days:.0f}d, {pushed}"
         return
     wt.category, wt.reason = Category.ACTIVE, "recent, no PR"
 
@@ -501,26 +566,106 @@ def _unchanged(wt: Worktree) -> str | None:
     return None
 
 
-def remove(wts: list[Worktree], categories: set[Category]) -> None:
+def removal_candidates(
+    wts: list[Worktree], categories: set[Category], dirty: DirtyMode
+) -> list[Worktree]:
+    """Worktrees `remove` will act on: clean ones in `categories`, plus dirty ones
+    whose commits alone would put them there, unless `dirty` is KEEP."""
+    return [
+        w
+        for w in wts
+        if w.verdict in categories and (w.category != Category.DIRTY or dirty != DirtyMode.KEEP)
+    ]
+
+
+def _salvage(wt: Worktree) -> str:
+    """Commit the worktree's full local state on top of HEAD and pin it under refs/salvage/.
+
+    Covers staged and unstaged changes, deletions, untracked files, and the
+    ignored files `_kept_ignored` would keep. It is built in a throwaway index,
+    so the worktree's own index is untouched. HEAD is the commit's parent, so
+    the branch's commits stay reachable after the branch is deleted. A plain ref
+    rather than a stash entry, because stash entries are reflog entries and
+    `git gc` drops them after gc.reflogExpireUnreachable (30 days by default).
+
+    :returns: the ref name.
+    """
+    path = Path(wt.path)
+    kept = [p.rstrip("/") for p in _kept_ignored(path, Path(wt.repo_path))]
+    with tempfile.TemporaryDirectory() as tmp:
+        env = {
+            **os.environ,
+            "GIT_INDEX_FILE": str(Path(tmp) / "index"),
+            "GIT_LITERAL_PATHSPECS": "1",
+        }
+        _out(path, "read-tree", "HEAD", env=env)
+        _out(path, "add", "--all", env=env)
+        if kept:
+            _out(path, "add", "--force", "--", *kept, env=env)
+        tree = _out(path, "write-tree", env=env)
+    message = f"dots worktrees: salvage {wt.path} ({wt.branch or 'detached HEAD'})"
+    commit = _out(path, "commit-tree", "--no-gpg-sign", "-p", "HEAD", "-m", message, tree)
+    ref = f"{SALVAGE_REF_PREFIX}/{path.name}-{time.strftime('%Y%m%dT%H%M%S')}"
+    # Empty old value: refuse to overwrite an existing ref.
+    _out(wt.repo_path, "update-ref", ref, commit, "")
+    return ref
+
+
+def _ask(wt: Worktree) -> str:
+    """Show what a dirty worktree holds and ask what to do with it.
+
+    :returns: one of "salvage", "discard", "keep".
+    """
+    console.print(f"\n[bold]{wt.path}[/bold] ({wt.branch or 'detached HEAD'}): {wt.reason}")
+    subprocess.run(["git", "-C", wt.path, "status", "--short"], check=False)
+    if kept := _kept_ignored(Path(wt.path), Path(wt.repo_path)):
+        console.print(f"ignored files that would be lost: {', '.join(kept)}")
+    choices = {"s": "salvage", "d": "discard", "k": "keep"}
+    while True:
+        try:
+            answer = input("[s]alvage and remove, [d]iscard and remove, [v]iew diff, [k]eep? [k] ")
+        except EOFError:
+            answer = "k"
+        key = answer.strip().lower()[:1] or "k"
+        if key == "v":
+            subprocess.run(["git", "-C", wt.path, "diff", "HEAD"], check=False)
+        elif key in choices:
+            return choices[key]
+
+
+def remove(wts: list[Worktree], categories: set[Category], dirty: DirtyMode) -> None:
     """Remove worktrees in `categories`; delete the branch where it is recoverable.
 
     Each worktree's HEAD and branch are re-read first and must match the scan.
-    `git worktree remove` (no --force) then refuses a tree that picked up
-    modified or untracked files, and the branch is deleted only if it still
-    points at the scanned commit.
+    For a clean worktree, `git worktree remove` (no --force) then refuses a
+    tree that picked up modified or untracked files. A dirty worktree is
+    removed with --force, after `_salvage` saves its changes unless the user
+    chose to discard them. The branch is deleted only if it still points at
+    the scanned commit.
     """
-    for wt in wts:
-        if wt.category not in categories or wt.category == Category.PRUNABLE:
+    for wt in removal_candidates(wts, categories, dirty):
+        if wt.category == Category.PRUNABLE:
             continue
         if why := _unchanged(wt):
             console.print(f"[yellow]skipped[/yellow] {wt.path}: {why}")
             continue
-        r = _git(wt.repo_path, "worktree", "remove", wt.path)
+        force, saved = [], None
+        if wt.category == Category.DIRTY:
+            action = "salvage" if dirty == DirtyMode.SALVAGE else _ask(wt)
+            if action == "keep":
+                console.print(f"[yellow]kept[/yellow] {wt.path}")
+                continue
+            if action == "salvage":
+                saved = _salvage(wt)
+            force = ["--force"]
+        r = _git(wt.repo_path, "worktree", "remove", *force, wt.path)
         if r.returncode:
             console.print(f"[red]✗[/red] {wt.path}: {r.stderr.strip()}")
             continue
         msg = f"[green]✓[/green] removed {wt.path}"
-        if wt.branch and wt.category in DELETE_BRANCH:
+        if saved:
+            msg += f", changes saved to {saved}"
+        if wt.branch and wt.verdict in DELETE_BRANCH:
             b = _git(wt.repo_path, "update-ref", "-d", f"refs/heads/{wt.branch}", wt.head)
             msg += (
                 f", deleted branch {wt.branch}"
