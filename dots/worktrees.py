@@ -70,6 +70,16 @@ REGENERABLE_IGNORED = (
     "dist",
     "target",
     "dbt_packages",
+    # Dart and Flutter: `dart pub get` and `flutter build` write these.
+    ".dart_tool",
+    "pubspec.lock",
+    ".flutter-plugins",
+    ".flutter-plugins-dependencies",
+    "GeneratedPluginRegistrant.*",
+    "Generated.xcconfig",
+    "flutter_export_environment.sh",
+    "ephemeral",
+    "local.properties",
     ".user.yml",
     "unit_test.duckdb",
     "logs",
@@ -297,6 +307,11 @@ def _kept_ignored(wt_path: Path, repo: Path) -> list[str]:
     paths = _out(
         wt_path, "ls-files", "--others", "--ignored", "--exclude-standard", "--directory"
     ).splitlines()
+    # A directory holding only ignored files is listed alongside each of those
+    # files, which are judged on their own, so the directory entry adds nothing.
+    paths = [
+        p for p in paths if not (p.endswith("/") and any(q != p and q.startswith(p) for q in paths))
+    ]
     kept = []
     for p in paths:
         rel = p.rstrip("/")
