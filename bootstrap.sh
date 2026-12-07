@@ -5,8 +5,7 @@
 #   1. base-devel + git (system packages)
 #   2. yay (AUR helper)
 #   3. uv (Python package/toolchain manager)
-#   4. uvenv (pipx-like Python tool manager)
-#   5. dots CLI (this repo, as an editable install)
+#   4. dots CLI (this repo, as an editable install)
 #
 # After bootstrap, run:
 #   dots sync              # symlink dotfiles
@@ -46,20 +45,7 @@ else
 	info "uv already installed — skipping"
 fi
 
-# ── 4. uvenv ──────────────────────────────────────────────────────────────────
-if ! command -v uvenv &>/dev/null; then
-	step "Installing uvenv"
-	uv tool install uvenv
-	_uvenv_bin="$(uv tool dir)/bin"
-	export PATH="$_uvenv_bin:$PATH"
-else
-	info "uvenv already installed — skipping"
-fi
-
-# ── 5. dots CLI ───────────────────────────────────────────────────────────────
-# Use uv tool install directly (not uvenv) — uvenv install has a bug where it
-# tries to parse the existing uvenv.lock before writing and fails if any entry
-# is missing the `classifier` field added in newer uvenv versions.
+# ── 4. dots CLI ───────────────────────────────────────────────────────────────
 step "Installing dots CLI (editable install from repo)"
 cd "$REPO_DIR"
 uv tool install --editable .

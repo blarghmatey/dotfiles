@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import os
-import subprocess
 import tomllib
 from pathlib import Path
 from typing import Annotated, Literal
@@ -103,16 +102,20 @@ def status() -> None:
 
 @app.command
 def freeze() -> None:
-    """Regenerate uvenv.lock from currently installed Python tools."""
-    lockfile = REPO_ROOT / "uvenv.lock"
-    subprocess.run(["uvenv", "freeze", "--filename", str(lockfile)], check=True)
-    console.print(f"[green]✓[/green] Regenerated [bold]{lockfile.name}[/bold]")
-    console.print("[dim]Review: git diff uvenv.lock[/dim]")
+    """Regenerate uv-tools.json from the tools currently installed with ``uv tool``."""
+    from . import uv_tools
+
+    tools, skipped = uv_tools.freeze()
+    path = uv_tools.write(REPO_ROOT, tools)
+    console.print(f"[green]✓[/green] Regenerated [bold]{path.name}[/bold] ({len(tools)} tools)")
+    if skipped:
+        console.print(f"[dim]Skipped local-checkout installs: {', '.join(skipped)}[/dim]")
+    console.print(f"[dim]Review: git diff {path.name}[/dim]")
 
 
 @app.command
 def upgrade(*, profile: str = DEFAULT_PROFILE) -> None:
-    """Upgrade all managed tools for *profile*: pacman or scoop, uvenv, npm globals, Claude Code, pi."""
+    """Upgrade all managed tools for *profile*: pacman or scoop, uv tools, npm globals, Claude Code, pi."""
     from .claude import upgrade_claude
     from .install import upgrade_all
     from .pi import upgrade_pi
@@ -127,7 +130,7 @@ def upgrade(*, profile: str = DEFAULT_PROFILE) -> None:
 def diff(*, profile: str = DEFAULT_PROFILE) -> None:
     """Show what install would change — queries each package manager, no execution.
 
-    Compares the manifest and uvenv.lock against actually installed packages and
+    Compares the manifest and uv-tools.json against actually installed packages and
     prints a per-category table of what is present vs missing.
     """
     from .claude import diff_claude
@@ -187,7 +190,7 @@ def packages(
 
 @install.command(name="python")
 def python_tools() -> None:
-    """Install Python CLI tools via uvenv thaw."""
+    """Install the Python CLI tools in uv-tools.json that aren't installed yet."""
     from .install import install_python
 
     install_python(REPO_ROOT)
@@ -315,7 +318,7 @@ def install_all(
 
     arch-wsl2: packages → python → node → cargo → go → claude → pi → skills.
     windows: packages → claude → pi → skills. The python/node/cargo/go steps all
-    go through pyinfra, whose Windows local connector is experimental, and uvenv/
+    go through pyinfra, whose Windows local connector is experimental, and uv tools/
     cargo/go aren't part of the native-Windows install to begin with.
     """
     _validate_profile(profile)

@@ -5,7 +5,7 @@ Usage (from repo root):
     ./bin/dots --help
     ./bin/dots sync --dry-run
 
-Or after `uvenv install -e .`:
+Or after `uv tool install --editable .`:
     dots --help
 """
 

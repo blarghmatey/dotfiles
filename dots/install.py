@@ -10,6 +10,7 @@ from rich.console import Console
 from rich.prompt import Confirm
 
 from . import state as pkg_state
+from . import uv_tools
 from .diff import (
     _cargo_installed,
     _go_binary_name,
@@ -17,7 +18,6 @@ from .diff import (
     _npm_global_installed,
     _pacman_installed,
     _scoop_installed,
-    _uvenv_installed,
 )
 
 console = Console()
@@ -89,7 +89,7 @@ def _run_pyinfra(
     verbose: bool = False,
     remove_packages: list[str] | None = None,
     remove_npm: list[str] | None = None,
-    remove_uvenv: list[str] | None = None,
+    remove_uv_tools: list[str] | None = None,
     remove_cargo: list[str] | None = None,
     remove_go: list[str] | None = None,
     enable_cargo: bool = False,
@@ -121,7 +121,7 @@ def _run_pyinfra(
         "--data",
         f"remove_npm={','.join(remove_npm or [])}",
         "--data",
-        f"remove_uvenv={','.join(remove_uvenv or [])}",
+        f"remove_uv_tools={','.join(remove_uv_tools or [])}",
         "--data",
         f"remove_cargo={','.join(remove_cargo or [])}",
         "--data",
@@ -222,28 +222,24 @@ def install_packages(repo_root: Path, profile: str, *, verbose: bool = False) ->
 
 
 def install_python(repo_root: Path) -> None:
-    """Remove stale Python tools then thaw uvenv.lock."""
-    lockfile = repo_root / "uvenv.lock"
-    with lockfile.open("rb") as f:
-        lock = tomllib.load(f)
-    current_tools: list[str] = sorted(lock.get("packages", {}).keys())
+    """Remove stale Python tools then install the missing ones from uv-tools.json."""
+    current_tools: list[str] = sorted(uv_tools.load(repo_root))
 
     prev = pkg_state.load()
 
-    remove_uvenv: list[str] = []
-    candidates = set(prev.uvenv_tools) - set(current_tools)
+    remove_uv_tools: list[str] = []
+    candidates = set(prev.uv_tools) - set(current_tools)
     if candidates:
-        installed = _uvenv_installed()
-        stale = sorted(candidates & installed)
+        stale = sorted(candidates & uv_tools.installed())
         if stale:
-            remove_uvenv = _confirm_removals("uvenv", stale)
+            remove_uv_tools = _confirm_removals("uv tool", stale)
 
     profile = prev.profile or "arch-wsl2"
-    console.print("[bold]Installing Python tools[/bold] via pyinfra + uvenv thaw")
-    _run_pyinfra(repo_root, profile, remove_uvenv=remove_uvenv)
+    console.print("[bold]Installing Python tools[/bold] via pyinfra + uv tool install")
+    _run_pyinfra(repo_root, profile, remove_uv_tools=remove_uv_tools)
 
     new_state = pkg_state.load()
-    new_state.uvenv_tools = current_tools
+    new_state.uv_tools = current_tools
     pkg_state.save(new_state, new_state.profile or profile)
 
 
@@ -353,8 +349,8 @@ def upgrade_all(profile: str) -> None:
     console.print("[bold]Upgrading system packages[/bold]  (yay -Syu)")
     subprocess.run(["yay", "-Syu", "--noconfirm"], check=True)
 
-    console.print("[bold]Upgrading Python tools[/bold]  (uvenv upgrade-all)")
-    subprocess.run(["uvenv", "upgrade-all"], check=True)
+    console.print("[bold]Upgrading Python tools[/bold]  (uv tool upgrade --all)")
+    subprocess.run(["uv", "tool", "upgrade", "--all"], check=True)
 
     console.print("[bold]Upgrading npm globals[/bold]  (npm update -g)")
     subprocess.run(["npm", "update", "-g"], check=True)

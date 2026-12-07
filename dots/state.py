@@ -1,9 +1,9 @@
 """Package state tracking for dots-managed packages.
 
 Records what was last successfully applied from each manifest source so
-that removals (items deleted from manifest.toml or uvenv.lock) can be
+that removals (items deleted from manifest.toml or uv-tools.json) can be
 detected, presented to the user for confirmation, and executed via pyinfra
-or uvenv before the next install run.
+or uv before the next install run.
 
 State file: ~/.local/share/dots/state.toml
 Override location with the $DOTS_STATE environment variable.
@@ -43,7 +43,7 @@ class DotsState:
     aur: list[str] = field(default_factory=list)
     scoop: list[str] = field(default_factory=list)
     npm_global: list[str] = field(default_factory=list)
-    uvenv_tools: list[str] = field(default_factory=list)
+    uv_tools: list[str] = field(default_factory=list)
     cargo_tools: list[str] = field(default_factory=list)
     go_tools: list[str] = field(default_factory=list)
 
@@ -62,7 +62,7 @@ def load() -> DotsState:
         aur=data.get("packages", {}).get("aur", []),
         scoop=data.get("packages", {}).get("scoop", []),
         npm_global=data.get("node", {}).get("global", []),
-        uvenv_tools=data.get("uvenv", {}).get("tools", []),
+        uv_tools=data.get("uv_tool", {}).get("tools", []),
         cargo_tools=data.get("cargo", {}).get("tools", []),
         go_tools=data.get("go", {}).get("tools", []),
     )
@@ -88,8 +88,8 @@ def save(state: DotsState, profile: str) -> None:
         "[node]\n"
         f"global = {_fmt_list(state.npm_global)}\n"
         "\n"
-        "[uvenv]\n"
-        f"tools = {_fmt_list(state.uvenv_tools)}\n"
+        "[uv_tool]\n"
+        f"tools = {_fmt_list(state.uv_tools)}\n"
         "\n"
         "[cargo]\n"
         f"tools = {_fmt_list(state.cargo_tools)}\n"

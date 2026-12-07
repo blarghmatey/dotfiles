@@ -1,36 +1,28 @@
-"""Pyinfra component: Python CLI tools via uvenv.
+"""Pyinfra component: Python CLI tools via ``uv tool``.
 
-Restores all Python tools declared in uvenv.lock using `uvenv thaw`.
---skip-current prevents unnecessary reinstalls of already-correct versions.
+Installs every tool declared in uv-tools.json that isn't already installed.
+Tools that are present are left alone (``dots upgrade`` runs
+``uv tool upgrade --all``), so an install never downgrades a tool that has
+moved past the version uv-tools.json was frozen at.
 
 Removals are driven by the dots CLI state diff: the CLI passes a
-comma-separated ``remove_uvenv`` data key containing tool names confirmed by
-the user for removal.  uvenv has no pyinfra operation, so removal uses
-server.shell with ``uvenv uninstall``.
+comma-separated ``remove_uv_tools`` data key containing tool names confirmed
+by the user for removal. pyinfra has no uv operation, so both steps use
+server.shell.
 """
 
 from __future__ import annotations
 
-import tomllib
+import shlex
 from pathlib import Path
 
 from pyinfra import host
 from pyinfra.api import deploy
 from pyinfra.operations import server
 
-_LOCKFILE = Path(__file__).parent.parent.parent / "uvenv.lock"
+from dots import uv_tools
 
-
-def _lock_summary() -> str:
-    """Return a compact summary of tools in uvenv.lock for operation names."""
-    try:
-        data = tomllib.loads(_LOCKFILE.read_text())
-        pkgs = list(data.get("packages", {}).keys())
-        shown = pkgs[:6]
-        suffix = f" … +{len(pkgs) - 6} more" if len(pkgs) > 6 else ""
-        return f"({len(pkgs)} tools): {', '.join(shown)}{suffix}"
-    except (OSError, tomllib.TOMLDecodeError):
-        return f"from {_LOCKFILE.name}"
+_REPO_ROOT = Path(__file__).parent.parent.parent
 
 
 def _parse_csv(value: str) -> list[str]:
@@ -38,19 +30,18 @@ def _parse_csv(value: str) -> list[str]:
     return [p.strip() for p in value.split(",") if p.strip()]
 
 
-@deploy("Python CLI tools (uvenv)")
+@deploy("Python CLI tools (uv tool)")
 def install_python_tools() -> None:
-    """Remove stale and restore current Python CLI tools from uvenv.lock."""
-    # Removals are pre-confirmed by the dots CLI after state diff + user prompt.
-    # uvenv has no pyinfra operation; server.shell is the correct fallback.
-    remove_pkgs = _parse_csv(host.data.get("remove_uvenv", ""))
-    for pkg in remove_pkgs:
+    """Remove stale and install missing Python CLI tools from uv-tools.json."""
+    for pkg in _parse_csv(host.data.get("remove_uv_tools", "")):
         server.shell(  # pyrefly: ignore [unexpected-keyword]
             name=f"Remove Python tool: {pkg}",
-            commands=[f"uvenv uninstall {pkg}"],
+            commands=[shlex.join(["uv", "tool", "uninstall", pkg])],
         )
 
-    server.shell(  # pyrefly: ignore [unexpected-keyword]
-        name=f"uvenv thaw {_lock_summary()}",
-        commands=[f"uvenv thaw --filename {_LOCKFILE} --skip-current"],
-    )
+    for name, entry in uv_tools.load(_REPO_ROOT).items():
+        receipt = f'"$(uv tool dir)"/{shlex.quote(name)}/uv-receipt.toml'
+        server.shell(  # pyrefly: ignore [unexpected-keyword]
+            name=f"uv tool install {name}",
+            commands=[f"test -e {receipt} || {shlex.join(uv_tools.install_argv(entry))}"],
+        )

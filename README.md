@@ -12,7 +12,7 @@ Arch/WSL2 side:
 ```bash
 git clone https://github.com/blarghmatey/dotfiles ~/.dotfiles
 cd ~/.dotfiles
-./bootstrap.sh          # installs yay, uv, uvenv, and the dots CLI
+./bootstrap.sh          # installs yay, uv, and the dots CLI
 dots bootstrap          # prerequisite tooling dots install assumes exists (yay, rustup toolchain)
 dots sync               # symlink dotfiles into ~/
 dots install all        # install system packages, Python tools, and npm globals
@@ -39,7 +39,7 @@ dots install packages --profile windows     # installs manifest.toml's [profiles
 bootstrap.sh          # one-shot setup for a fresh Arch/WSL2 machine
 bootstrap.ps1          # one-shot setup for a fresh Windows machine
 manifest.toml         # source of truth: profiles, packages, sync config
-uvenv.lock            # locked Python CLI tools (managed by `dots freeze`)
+uv-tools.json         # Python CLI tools for `uv tool` (managed by `dots freeze`)
 home/                 # dotfiles — synced to ~/ by `dots sync`
 dots/                 # the dots CLI source (Python, cyclopts)
   bootstrap.py         # yay/rustup toolchain (arch-wsl2), WSL2/Scoop (windows)
@@ -47,7 +47,7 @@ deploy/               # pyinfra deploy used by `dots install packages` (arch-wsl
   components/
     packages.py       # pacman + AUR via pyinfra
     node_tools.py     # npm globals via pyinfra
-    python_tools.py   # uvenv thaw via pyinfra
+    python_tools.py   # uv tool install via pyinfra
 ```
 
 ## The `dots` CLI
@@ -59,14 +59,14 @@ dots status             Audit tracked dotfiles — show link/drift/template stat
 dots diff               Show what install would change (read-only)
 dots install all        Install everything (windows skips the pyinfra-backed python/node/cargo/go steps)
 dots install packages   System packages (pacman+AUR via pyinfra, or Scoop natively on windows)
-dots install python     Python CLI tools only (uvenv thaw)
+dots install python     Python CLI tools only (uv tool install)
 dots install node       npm global packages only
 dots install skills     Agent skills only (npx skills add … --global)
 dots upgrade            Upgrade all managed tools for --profile
-dots freeze             Regenerate uvenv.lock from currently installed tools
+dots freeze             Regenerate uv-tools.json from currently installed tools
 ```
 
-`arch-wsl2` installs go through pyinfra (pacman, npm) or uvenv for
+`arch-wsl2` installs go through pyinfra (pacman, npm, uv tool) for
 idempotent, distribution-aware execution. `windows` bypasses pyinfra
 entirely — its Windows support is experimental — and calls Scoop directly.
 
@@ -102,13 +102,17 @@ dots diff --profile windows
 
 ### Python CLI tools
 
-Python tools are managed by [uvenv](https://github.com/tizz98/uvenv) (a
-pipx-like tool built on uv) and locked in `uvenv.lock`.
+Python tools are installed with `uv tool` and declared in `uv-tools.json`
+(requirement, plus optional `python`, `with`, and `prerelease`). uv has no
+freeze/thaw, so `dots freeze` rebuilds the file from the receipt uv keeps in
+each tool environment. Tools installed from a local checkout (e.g. the
+editable `dots` install from `bootstrap.sh`) are left out.
 
 ```bash
-uvenv install <tool>    # install a new tool
-dots freeze             # update uvenv.lock to reflect installed tools
-dots install python     # restore all tools from uvenv.lock on a new machine
+uv tool install <tool>  # install a new tool
+dots freeze             # update uv-tools.json to reflect installed tools
+dots install python     # install the tools in uv-tools.json that are missing
+dots upgrade            # includes uv tool upgrade --all
 ```
 
 ## Dotfile syncing

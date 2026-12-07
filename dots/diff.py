@@ -12,6 +12,7 @@ from rich.console import Console
 from rich.table import Table
 
 from . import state as pkg_state
+from . import uv_tools
 
 console = Console()
 
@@ -67,16 +68,6 @@ def _npm_global_installed() -> set[str]:
         return set(data.get("dependencies", {}).keys())
     except (json.JSONDecodeError, KeyError):
         return set()
-
-
-def _uvenv_installed() -> set[str]:
-    result = subprocess.run(["uvenv", "list"], capture_output=True, text=True, check=False)
-    tools: set[str] = set()
-    for line in result.stdout.splitlines():
-        stripped = line.strip()
-        if stripped.startswith("- "):
-            tools.add(stripped[2:].strip())
-    return tools
 
 
 def _cargo_installed() -> set[str]:
@@ -178,7 +169,7 @@ def _stale_note(prev_profile: str, profile: str) -> None:
 
 
 def _print_diff_windows(pkg_data: dict, prev: pkg_state.DotsState, profile: str) -> None:
-    """windows profile: Scoop only — pacman/npm/uvenv/cargo/go don't exist here."""
+    """windows profile: Scoop only — pacman/npm/uv tools/cargo/go don't exist here."""
     scoop_expected: list[str] = pkg_data.get("scoop", [])
     state_matches_profile = prev.profile == profile
 
@@ -223,13 +214,10 @@ def print_diff(repo_root: Path, profile: str) -> None:
         _print_diff_windows(pkg_data, prev, profile)
         return
 
-    with (repo_root / "uvenv.lock").open("rb") as f:
-        lock = tomllib.load(f)
-
     pacman_expected: list[str] = pkg_data.get("pacman", [])
     aur_expected: list[str] = pkg_data.get("aur", [])
     npm_expected: list[str] = profile_data.get("node", {}).get("global", [])
-    python_expected: list[str] = sorted(lock.get("packages", {}).keys())
+    python_expected: list[str] = sorted(uv_tools.load(repo_root))
     cargo_expected: list[str] = manifest.get("cargo", {}).get("tools", [])
     go_expected: list[str] = manifest.get("go", {}).get("tools", [])
 
@@ -238,14 +226,14 @@ def print_diff(repo_root: Path, profile: str) -> None:
     pending_pacman: list[str] = []
     pending_aur: list[str] = []
     pending_npm: list[str] = []
-    pending_uvenv: list[str] = []
+    pending_uv_tools: list[str] = []
     pending_cargo: list[str] = []
     pending_go: list[str] = []
 
     with console.status("[dim]Querying installed packages…[/dim]"):
         pacman_inst = _pacman_installed()
         npm_inst = _npm_global_installed()
-        uvenv_inst = _uvenv_installed()
+        uv_tools_inst = uv_tools.installed()
         cargo_inst = _cargo_installed()
         go_inst = _go_installed(go_expected)
 
@@ -257,7 +245,7 @@ def print_diff(repo_root: Path, profile: str) -> None:
             pending_aur = [p for p in pending_sys if p in set(prev.aur)]
 
             pending_npm = sorted((set(prev.npm_global) - set(npm_expected)) & npm_inst)
-            pending_uvenv = sorted((set(prev.uvenv_tools) - set(python_expected)) & uvenv_inst)
+            pending_uv_tools = sorted((set(prev.uv_tools) - set(python_expected)) & uv_tools_inst)
             pending_cargo = sorted((set(prev.cargo_tools) - set(cargo_expected)) & cargo_inst)
             # go: compare specs; treat installed as present if binary exists
             stale_go_specs = set(prev.go_tools) - set(go_expected)
@@ -300,8 +288,8 @@ def print_diff(repo_root: Path, profile: str) -> None:
         table,
         "python tools",
         python_expected,
-        uvenv_inst,
-        pending_uvenv or None,
+        uv_tools_inst,
+        pending_uv_tools or None,
         name_label=f"python tools ({len(python_expected)})",
     )
     _add_row(

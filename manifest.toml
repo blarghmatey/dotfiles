@@ -100,7 +100,7 @@ aur = [
 [profiles.arch-wsl2.node]
 global = [
   "@anthropic-ai/claude-code", # Claude Code CLI
-  # LSP servers for Claude Code integration (Python LSPs installed via uvenv)
+  # LSP servers for Claude Code integration (Python LSPs are in uv-tools.json)
   "typescript-language-server", # TypeScript/JavaScript language server
   "typescript",                # peer dep for typescript-language-server
   "@google/gemini-cli",
