@@ -23,6 +23,10 @@ allow-direct-references = true
 [tool.hatch.build.targets.wheel]
 packages = ["dots"]
 
+[tool.uv]
+# paramiko arrives via pyinfra; 5.0.0 fixes GHSA-r374-rxx8-8654 (SHA-1 allowed in rsakey.py).
+constraint-dependencies = ["paramiko>=5"]
+
 [tool.ruff]
 line-length = 100
 target-version = "py313"
