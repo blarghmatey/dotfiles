@@ -11,7 +11,8 @@ alias et='emacsclient -nw -t'
 alias cat='bat'
 alias vim='nvim'
 alias prune_pods='kubectl delete pods --field-selector=status.phase!=Running --all-namespaces'
-alias gt='bunx @withgraphite/graphite-cli@stable'
+alias uipro='bunx ui-ux-pro-max-cli'
+alias optibot='bunx @optimalai/optibot'
 
 # eza — modern ls (install: cargo install eza)
 if command -v eza &>/dev/null; then
