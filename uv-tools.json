@@ -1,112 +1,34 @@
 {
-  "basedpyright": {
-    "python": "3.12",
-    "requirement": "basedpyright"
-  },
-  "batrachian-toad": {
-    "python": "3.14",
-    "requirement": "batrachian-toad"
-  },
-  "codegen": {
-    "python": "3.12",
-    "requirement": "codegen"
-  },
-  "datamodel-code-generator": {
-    "python": "3.12",
-    "requirement": "datamodel-code-generator[http]"
-  },
-  "erk": {
-    "python": "3.14",
-    "requirement": "erk"
-  },
-  "hatch": {
-    "python": "3.12",
-    "requirement": "hatch"
-  },
-  "httpie": {
-    "python": "3.12",
-    "requirement": "httpie"
-  },
-  "huggingface-hub": {
-    "python": "3.14",
-    "requirement": "huggingface_hub"
+  "brokk-bifrost": {
+    "requirement": "brokk-bifrost"
   },
   "icdiff": {
-    "python": "3.12",
     "requirement": "icdiff"
   },
-  "kcwarden": {
-    "python": "3.12",
-    "requirement": "kcwarden"
+  "ol-agent-kit": {
+    "prerelease": "allow",
+    "requirement": "ol-agent-kit"
   },
-  "kubediagrams": {
-    "python": "3.12",
-    "requirement": "KubeDiagrams"
-  },
-  "llm": {
-    "python": "3.12",
-    "requirement": "llm",
-    "with": [
-      "llm-ollama"
-    ]
-  },
-  "marimo": {
-    "python": "3.12",
-    "requirement": "marimo"
-  },
-  "migrate-to-uv": {
-    "python": "3.12",
-    "requirement": "migrate-to-uv"
-  },
-  "poetry": {
-    "python": "3.12",
-    "requirement": "poetry"
-  },
-  "pre-commit": {
-    "python": "3.12",
-    "requirement": "pre-commit"
-  },
-  "pydantic-monty": {
-    "python": "3.14",
-    "requirement": "pydantic-monty"
+  "prek": {
+    "prerelease": "allow",
+    "requirement": "prek"
   },
   "pyiceberg": {
-    "python": "3.12",
-    "requirement": "pyiceberg[glue]",
-    "with": [
-      "pyarrow",
-      "s3fs"
-    ]
+    "requirement": "pyiceberg[glue]"
   },
   "pyrefly": {
-    "python": "3.12",
     "requirement": "pyrefly"
   },
-  "ra-aid": {
-    "python": "3.12",
-    "requirement": "ra-aid",
-    "with": [
-      "levenshtein"
-    ]
+  "pyright": {
+    "requirement": "pyright"
   },
   "ruff": {
-    "python": "3.12",
     "requirement": "ruff"
   },
-  "sourcery-cli": {
-    "python": "3.12",
-    "requirement": "sourcery-cli"
-  },
-  "twine": {
-    "python": "3.12",
-    "requirement": "twine"
-  },
   "ty": {
-    "python": "3.12",
     "requirement": "ty"
   },
-  "vectorcode": {
-    "python": "3.12",
-    "requirement": "vectorcode"
+  "unref": {
+    "requirement": "unref"
   }
 }
