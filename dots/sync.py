@@ -178,14 +178,9 @@ def _do_link(
             return False
         if not dry_run:
             dst.unlink()
-    elif dst.is_symlink():
-        # BROKEN symlink — unlink before re-creating
-        if not dry_run:
-            dst.unlink()
-    elif dst.exists():
-        # COPY_SAME — safe to replace
-        if not dry_run:
-            dst.unlink()
+    elif (dst.is_symlink() or dst.exists()) and not dry_run:
+        # BROKEN symlink or COPY_SAME — safe to replace
+        dst.unlink()
 
     verb = "[dim]would link[/dim]" if dry_run else "[green]linked    [/green]"
     console.print(f"  {verb}  {f.rel}")
