@@ -11,10 +11,14 @@ exclude = ["**/.DS_Store", "**/.gitkeep"]
 # These contain secrets or machine-local values; do not commit real values.
 sensitive = [
   ".npmrc",
+  ".agents/AGENTS.md",
   ".claude/settings.json",
   ".claude/CLAUDE.md",
   ".claude/keybindings.json",
+  ".codex/AGENTS.md",
+  ".codex/config.toml",
   ".copilot/mcp-config.json",
+  ".pi/agent/AGENTS.md",
   ".pi/agent/settings.json",
   ".pi/agent/mcp-adapter.json",
 ]

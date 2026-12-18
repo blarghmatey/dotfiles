@@ -129,6 +129,31 @@ they support two interpolation forms:
 Sensitive files (`.npmrc`, MCP configs) are flagged by `dots status` but are
 still synced — never commit real values; use templates instead.
 
+## Global agent instructions
+
+`home/.agents/AGENTS.md` is the single source for global coding-agent preferences.
+`dots sync` installs it at `~/.agents/AGENTS.md` and links the harness paths to
+the same content:
+
+| Harness | Global instructions |
+|---------|---------------------|
+| Claude Code | `~/.claude/CLAUDE.md` |
+| Codex | `~/.codex/AGENTS.md` |
+| Pax | `~/.agents/AGENTS.md` (discovered by default) |
+| pi | `~/.pi/agent/AGENTS.md` |
+
+The harness paths in `home/` are relative symlinks to `.agents/AGENTS.md`.
+Edit that canonical file to update every harness. Repository `AGENTS.md` files
+override these global defaults where applicable.
+
+`home/.codex/config.toml` syncs to `~/.codex/config.toml`. It defaults to
+`approval_policy = "on-request"`, `approvals_reviewer = "auto_review"`, and
+`sandbox_mode = "workspace-write"`, equivalent to Codex's "Approve for me"
+mode. Eligible approval requests go through automatic review while retaining
+the workspace sandbox. See the [Codex permissions documentation](https://learn.chatgpt.com/docs/sandboxing).
+As with other dotfiles, an existing config with local changes is preserved by
+`dots sync`; reconcile it before replacing it.
+
 ## Agent skills
 
 Agent skills are managed by the [Vercel Skills CLI](https://skills.sh) and locked in `skills-lock.json`.

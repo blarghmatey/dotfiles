@@ -1,0 +1,87 @@
+model = "gpt-6.2-sol"
+model_reasoning_effort = "high"
+approval_policy = "on-request"
+approvals_reviewer = "auto_review"
+sandbox_mode = "workspace-write"
+
+[tui]
+screen_reader_detection_done = true
+
+[tui.model_availability_nux]
+"gpt-6.1-sol" = 3
+
+[mcp_servers.toolhive-swe-ci]
+url = "https://toolhive-swe.ci.ol.mit.edu/mcp"
+
+[mcp_servers.toolhive-swe-ci.oauth]
+client_id = "toolhive-swe-cli"
+callback_port = 8080
+callback_url = "http://localhost:8080/callback"
+
+[mcp_servers.toolhive-swe-qa]
+url = "https://toolhive-swe.qa.ol.mit.edu/mcp"
+
+[mcp_servers.toolhive-swe-qa.oauth]
+client_id = "toolhive-swe-cli"
+callback_port = 8080
+callback_url = "http://localhost:8080/callback"
+
+[mcp_servers.toolhive-swe-prod]
+url = "https://toolhive-swe.ol.mit.edu/mcp"
+
+[mcp_servers.toolhive-swe-prod.oauth]
+client_id = "toolhive-swe-cli"
+callback_port = 8080
+callback_url = "http://localhost:8080/callback"
+
+[mcp_servers.witan]
+command = "witan"
+args = ["serve"]
+
+[mcp_servers.witan.env]
+WITAN_AUTHOR = "Tobias Macey"
+
+[mcp_servers.witan.tools.workflow_session_start]
+approval_mode = "approve"
+
+[mcp_servers.witan.tools.task_claim]
+approval_mode = "approve"
+
+[projects."/home/tmacey/code/mit/repos/ol-data-platform"]
+trust_level = "trusted"
+
+[projects."/home/tmacey/code/mit/repos/ol-infrastructure"]
+trust_level = "trusted"
+
+[projects."/home/tmacey/code/mit/repos/lehrer"]
+trust_level = "trusted"
+
+[projects."/home/tmacey/code/personal/dotfiles"]
+trust_level = "trusted"
+
+[hooks.state]
+
+[hooks.state."/home/tmacey/.codex/hooks.json:post_tool_use:0:0"]
+trusted_hash = "sha256:987579765ff549d6c756f94e9f9c0519ae79a5658a8d18d25d70dc692db5e36a"
+enabled = true
+
+[hooks.state."/home/tmacey/.codex/hooks.json:session_start:0:0"]
+trusted_hash = "sha256:dada8c6734fe549f258c3e4689bc9d2814f53d07d2401f564ffcfaf32fe3f93b"
+
+[hooks.state."/home/tmacey/.codex/hooks.json:session_start:1:0"]
+trusted_hash = "sha256:86c749573c69f7924d5383809cdefd1e89969f4b7b874fe99001cd4189a5e3db"
+
+[hooks.state."/home/tmacey/.codex/hooks.json:session_start:2:0"]
+trusted_hash = "sha256:67d57a959743fd53176997dd13b53a27c50d8797de13c9a143f43299ae53b8fd"
+
+[hooks.state."/home/tmacey/.codex/hooks.json:user_prompt_submit:0:0"]
+trusted_hash = "sha256:953d90f93841eb70531a50491a84d61cdd51499cc97ebbc56a3700adfa9e2423"
+
+[hooks.state."/home/tmacey/.codex/hooks.json:user_prompt_submit:1:0"]
+trusted_hash = "sha256:6b83ddf528406c68349255943f1403766686a53a533718ce9999a26fa5db4d14"
+
+[hooks.state."/home/tmacey/.codex/hooks.json:stop:0:0"]
+trusted_hash = "sha256:79108e6c011a55d689aa0094a6a27dbae9ecbd72e785cf544a6bf9ad0e8849d1"
+
+[hooks.state."/home/tmacey/.codex/hooks.json:stop:1:0"]
+trusted_hash = "sha256:3f7d6d630d5ff1beab8ed4c3ec536cf4fd251d3d8d1b32161e88968c910ffce4"
