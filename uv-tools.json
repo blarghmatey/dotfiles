@@ -7,11 +7,17 @@
   },
   "ol-agent-kit": {
     "prerelease": "allow",
-    "requirement": "ol-agent-kit"
+    "requirement": "ol-agent-kit",
+    "with": [
+      "witan-council[acp]"
+    ]
   },
   "prek": {
     "prerelease": "allow",
     "requirement": "prek"
+  },
+  "pydantic-ai-pax": {
+    "requirement": "pydantic-ai-pax"
   },
   "pyiceberg": {
     "requirement": "pyiceberg[glue]"

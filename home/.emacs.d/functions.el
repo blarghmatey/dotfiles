@@ -1,10 +1,10 @@
-;;; package --- Summary
+;;; functions.el --- Helper functions  -*- lexical-binding: t -*-
+
 ;;; Commentary:
 ;;; This file contains user defined functions to be loaded with
 ;;; the init.el file
 
 ;;; Code:
-(require 'term)
 
 ;; (defun visit-term-buffer ()
 ;;   "Create or visit a ansi terminal buffer."
@@ -23,6 +23,7 @@
        3) a non ansi-term, go to an already running ansi-term
           or start a new one while killing a defunt one"
     (interactive)
+    (require 'term)
     (let ((is-term (derived-mode-p 'term-mode))
           (is-running (term-check-proc (buffer-name)))
           (term-cmd (getenv "SHELL"))
@@ -421,7 +422,7 @@ Example: yq 'sort_by(.key)'"
              (not (functionp 'json-rpc-connection))  ;; native json-rpc
              (executable-find "emacs-lsp-booster"))
         (progn
-          (when-let ((command-from-exec-path (executable-find (car orig-result))))  ;; resolve command from exec-path (in case not found in $PATH)
+          (when-let* ((command-from-exec-path (executable-find (car orig-result))))  ;; resolve command from exec-path (in case not found in $PATH)
             (setcar orig-result command-from-exec-path))
           (message "Using emacs-lsp-booster for %s!" orig-result)
           (cons "emacs-lsp-booster" orig-result))

@@ -111,6 +111,10 @@ global = [
   "@github/copilot",
   "@kilocode/cli",
   "@earendil-works/pi-coding-agent", # pi agent
+  # ACP adapters that Emacs's agent-shell starts
+  "@agentclientprotocol/claude-agent-acp",
+  "@agentclientprotocol/codex-acp",
+  "pi-acp",
   # Installed and aliased in .zshrc but previously undeclared here, so a
   # rebuild silently dropped them.
   "@sourcegraph/amp",                 # Sourcegraph Amp (README lists it as an npm install)

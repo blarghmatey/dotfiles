@@ -1,4 +1,5 @@
-;;; package --- Summary
+;;; configurations.el --- Editor-wide settings  -*- lexical-binding: t -*-
+
 ;;; Commentary:
 ;;; This file contains configuration options for various packages and editor options
 
@@ -9,10 +10,13 @@
 ;; (setq mac-option-modifier nil)
 ;; (setq debug-on-error t)
 
-(setenv "PATH" (concat (getenv "PATH") ":/usr/local/bin:/usr/local/sbin:"
-                       (expand-file-name "~/.local/bin")))
-(setq exec-path (append exec-path (list "/usr/local/bin" "/usr/local/sbin"
-                                        (expand-file-name "~/.local/bin"))))
+;; The systemd user service starts Emacs without the shell's PATH, so add where
+;; uv (language servers, pax, witan) and npm (ACP adapters) put their programs.
+(dolist (directory '("~/.local/bin" "~/.npm_packages/bin" "~/.cargo/bin"))
+  (let ((directory (expand-file-name directory)))
+    (unless (member directory exec-path)
+      (setenv "PATH" (concat (getenv "PATH") path-separator directory))
+      (setq exec-path (append exec-path (list directory))))))
 
 (setq auth-sources '("~/.authinfo.gpg" "~/.authinfo"  "~/.netrc"))
 
@@ -43,6 +47,7 @@
 (setq frame-title-format "emacs -- %f -- %m")
 
 (global-display-line-numbers-mode 1)
+(global-auto-revert-mode 1) ; Agents edit files on disk
 (column-number-mode 1) ; Show cursor column position
 (show-paren-mode) ; Show matching parens
 
@@ -74,11 +79,11 @@
       kept-new-versions 6
       kept-old-versions 2
       version-control t)       ; use versioned backups
-(setq auto-save-file-name-transforms
-      `((".*" ,temporary-file-directory t)))
+;; Not in /tmp: it is a tmpfs, so a reboot would lose the auto-saves.
+(let ((directory (locate-user-emacs-file "auto-save/")))
+  (make-directory directory t)
+  (setq auto-save-file-name-transforms `((".*" ,directory t))))
 
-;; Had to use default-frame-alist to fix crash when starting in daemon mode
-(setq default-frame-alist '((font . "Hack-12")))
 (set-fontset-font t 'emoji '("Noto Color Emoji" . "iso10646-1") nil 'prepend)
 
 (tool-bar-mode -1)
@@ -143,8 +148,6 @@
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;; ORGMODE CONFIGS ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;; org-latex packages and wdired config now live in their use-package blocks in init.el.
-
 ;; Don't ask to delete excess versions of files
 (setq trim-versions-without-asking t)
 
@@ -157,6 +160,10 @@
 
 (setq display-line-numbers-type 'relative)
 (add-hook 'prog-mode-hook #'display-fill-column-indicator-mode)
+
+(add-hook 'prog-mode-hook #'default-minor-modes)
+(url-handler-mode 1)
+(set-cursor-color "white")
 
 (provide 'configurations)
 ;;; configurations.el ends here
