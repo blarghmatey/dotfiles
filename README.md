@@ -196,7 +196,7 @@ The following AI coding tools are configured and installed:
 | KiloCode | via npm (`@kilocode/cli`) |
 | Gemini CLI | via npm (`@google/gemini-cli`) |
 | Sourcegraph Amp | via npm (`@sourcegraph/amp`) |
-| Emacs (lsp-mode + copilot.el) | `home/.emacs.d/init.el` |
+| Emacs (agent-shell + lsp-mode) | `home/.emacs.d/init.el` |
 
 API keys are loaded at runtime from [`pass`](https://www.passwordstore.org/)
 or environment variables — never stored in this repository.
@@ -207,9 +207,22 @@ Config lives in `home/.emacs.d/`. Key files:
 
 | File | Purpose |
 |------|---------|
+| `early-init.el` | Settings that must precede package loading |
 | `init.el` | Main config; all packages via `use-package` + `straight.el` |
 | `functions.el` | User-defined helper functions |
 | `configurations.el` | Global settings, keybindings, display |
+| `witan.el` | Witan language server client, copied from agent-kit's editor guide |
+
+Python buffers run ty (types, navigation), ruff (linting, formatting) and witan
+side by side, using the project's `.venv` copies of ty and ruff when it has them.
+
+| Keys | Action |
+|------|--------|
+| `C-c a a` | Pick an agent; `c` Claude, `x` Pax, `p` Pi, `w` Witan, `d` Codex start one directly |
+| `C-c a s` | Send the region or the error at point to the agent |
+| `C-c a t` | New agent in a new git worktree |
+| `C-c w r` / `m` / `p` | Witan ready tasks, my work, projects |
+| `C-c w h` / `d` | Hover and definition including witan, which `M-.` skips because it is slower |
 
 Emacs Custom is redirected to `~/.emacs.d/custom.el` (gitignored) so that
 packages can write API keys and theme preferences without polluting the
