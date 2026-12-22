@@ -213,6 +213,9 @@ Config lives in `home/.emacs.d/`. Key files:
 | `configurations.el` | Global settings, keybindings, display |
 | `witan.el` | Witan language server client, copied from agent-kit's editor guide |
 
+The `C-c w` keys work in buffers with a running witan server (Python, YAML, shell,
+HCL, JS and TS files).
+
 Python buffers run ty (types, navigation), ruff (linting, formatting) and witan
 side by side, using the project's `.venv` copies of ty and ruff when it has them.
 
@@ -220,8 +223,9 @@ side by side, using the project's `.venv` copies of ty and ruff when it has them
 |------|--------|
 | `C-c a a` | Pick an agent; `c` Claude, `x` Pax, `p` Pi, `w` Witan, `d` Codex start one directly |
 | `C-c a s` | Send the region or the error at point to the agent |
-| `C-c a t` | New agent in a new git worktree |
+| `C-c a t` | New agent in a new git worktree, under `<checkout>.worktrees/` |
 | `C-c w r` / `m` / `p` | Witan ready tasks, my work, projects |
+| `C-c w t` / `P` | Run a Witan task or project |
 | `C-c w h` / `d` | Hover and definition including witan, which `M-.` skips because it is slower |
 
 Emacs Custom is redirected to `~/.emacs.d/custom.el` (gitignored) so that

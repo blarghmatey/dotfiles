@@ -256,11 +256,13 @@ PARAMS starts it on stdio."
     (agent-shell--dwim :config (funcall config-maker) :new-shell t)))
 
 (defun my/agent-shell-data-directory (subdir)
-  "Keep SUBDIR out of the project, where agent-shell would edit .gitignore."
-  (expand-file-name (concat (string-replace "/" "!" (directory-file-name
-                                                     (agent-shell-cwd)))
-                            "/" subdir)
-                    (locate-user-emacs-file "agent-shell/")))
+  "Keep SUBDIR out of the project, where agent-shell would edit .gitignore.
+Worktrees go beside the checkout, in <checkout>.worktrees/."
+  (let ((project (directory-file-name (expand-file-name (agent-shell-cwd)))))
+    (if (equal subdir "worktrees")
+        (concat project ".worktrees")
+      (expand-file-name (concat (string-replace "/" "!" project) "/" subdir)
+                        (locate-user-emacs-file "agent-shell/")))))
 
 (defvar-keymap my/agent-map
   :doc "Coding agents."
@@ -280,6 +282,12 @@ PARAMS starts it on stdio."
   "w" (cons "witan" (my/agent-shell-start 'my/agent-shell-witan-config))
   "d" (cons "codex" (my/agent-shell-start 'agent-shell-openai-make-codex-config)))
 (keymap-global-set "C-c a" my/agent-map)
+
+;; The autoloads for `agent-shell-new-worktree-shell' and
+;; `agent-shell-restore-all-sessions' load only these files, which call into
+;; agent-shell without requiring it.
+(dolist (feature '(agent-shell-worktree agent-shell-session-restore))
+  (with-eval-after-load feature (require 'agent-shell)))
 
 (use-package agent-shell
   :commands (agent-shell-switch-buffer agent-shell-send-dwim agent-shell-send-region-to
